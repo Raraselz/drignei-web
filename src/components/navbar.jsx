@@ -20,8 +20,8 @@ export default function SideBar() {
 
   return (
     <nav
-      style={{ height: '7vh', backgroundColor: 'rgba(55, 65, 81, 0.5)' }}
-      className="relative select-none w-full z-50 bg-gray-700 hover:bg-gray-600 transition-colors duration-300 flex items-center"
+      style={{ height: '7vh' }}
+      className="relative select-none w-full z-50 bg-gray-700/50 hover:bg-gray-600/50 transition-colors duration-300 flex items-center"
     >
       <div className="flex justify-between w-full text-white px-4">
         <Link

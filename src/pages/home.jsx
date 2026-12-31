@@ -1,62 +1,40 @@
 import { useState, useEffect } from 'react'
 import Bookmarks from '../components/bookmarks.jsx'
+import { createBookmark, loadBookmarks, normalizeUrl, saveBookmark } from '../bookmarkStorage.js'
 import editButtonImg from '../assets/edit-button.png'
 import { X, Search } from 'lucide-react'
 
 function Home({ color1, setColor1, color2, setColor2, color3, setColor3, degrees, setDegrees }) {
   const [query, setQuery] = useState('');
-  const [darkOverlayOpacity, setDarkOverlayOpacity] = useState(0);
+  const [bookmarks, setBookmarks] = useState(loadBookmarks);
   const [dialogDivOpen, setDialogDivOpen] = useState(false);
   const [currentBookmarkIndex, setCurrentBookmarkIndex] = useState(0);
   const [currentBookmarkIndexURL, setCurrentBookmarkIndexURL] = useState("");
+  const [bookmarkError, setBookmarkError] = useState("");
   const [currentCustomizationPanelOpen, setCurrentCustomizationPanelOpen] = useState(false);
-  const [currentCustomizationPanelPosition, setCurrentCustomizationPanelPosition] = useState('-280px');
 
-  const getURLfavicon = (url) => {
-    try {
-      const urlObj = new URL(url);
-      return `${urlObj.protocol}//${urlObj.hostname}/favicon.ico`;
-    } catch (error) {
-      return "";
-    }
+  const openBookmarkDialog = (index) => {
+    setCurrentBookmarkIndex(index);
+    setCurrentBookmarkIndexURL(bookmarks[index].href);
+    setBookmarkError("");
+    setDialogDivOpen(true);
   }
 
-  function highResFaviconUrl(pageUrl, size = 128) {
-    try {
-      const urlObj = new URL(pageUrl);
-      const domain = urlObj.hostname;
-      //return `https://api.faviconkit.com/${domain}/${size}`;
-      return `https://www.google.com/s2/favicons?domain=${domain}&sz=${size}`;
-    } catch (e) {
-      return "";
+  const handleBookmarkSubmit = (e) => {
+    e.preventDefault();
+    // Saving an empty URL clears the bookmark
+    const href = currentBookmarkIndexURL.trim() ? normalizeUrl(currentBookmarkIndexURL) : "";
+    if (href === null) {
+      setBookmarkError("Please enter a valid URL");
+      return;
     }
+    const bookmark = createBookmark(currentBookmarkIndex, href);
+    saveBookmark(currentBookmarkIndex, bookmark);
+    setBookmarks(bookmarks.map((old, i) => i === currentBookmarkIndex ? bookmark : old));
+    setDialogDivOpen(false);
   }
 
-  const toggleDialogDiv = (bookmark_index) => {
-    if (!dialogDivOpen) {
-      setCurrentBookmarkIndex(bookmark_index);
-      const bookmark = localStorage.getItem('bookmark_' + bookmark_index);
-      setCurrentBookmarkIndexURL(bookmark ? JSON.parse(bookmark).href : "");
-    }
-    else if (dialogDivOpen) {
-      const imgfavicon = highResFaviconUrl(currentBookmarkIndexURL);
-      localStorage.setItem('bookmark_' + currentBookmarkIndex, JSON.stringify({ href: currentBookmarkIndexURL, src: `${imgfavicon}`, alt: `bookmark_ + ${currentBookmarkIndex}` }));
-    }
-    const nextOpen = !dialogDivOpen;
-    setDialogDivOpen(nextOpen);
-    setDarkOverlayOpacity(nextOpen ? 0.5 : 0);
-  }
-
-  const toggleCustomizationPanel = () => {
-    if (!currentCustomizationPanelOpen) {
-      setCurrentCustomizationPanelPosition('0px');
-      setCurrentCustomizationPanelOpen(true);
-    }
-    else {
-      setCurrentCustomizationPanelPosition('-280px');
-      setCurrentCustomizationPanelOpen(false);
-    }
-  }
+  const toggleCustomizationPanel = () => setCurrentCustomizationPanelOpen(open => !open);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -73,7 +51,7 @@ function Home({ color1, setColor1, color2, setColor2, color3, setColor3, degrees
 
   return (
     <div className="relative w-full bg-transparent">
-      <div style={{ height: '93vh' }} className="w-full flex justify-center flex-col flex-nowrap items-center" >
+      <div style={{ minHeight: '93vh' }} className="w-full flex justify-center flex-col flex-nowrap items-center" >
 
         <div className={`text-white font-bold select-none font-custom`} style={{
           fontSize: 'clamp(30px, 5vw, 64px)',
@@ -95,28 +73,30 @@ function Home({ color1, setColor1, color2, setColor2, color3, setColor3, degrees
           </button>
         </form>
 
-        <Bookmarks toggleDialogDiv={toggleDialogDiv} dialogDivOpen={dialogDivOpen} />
+        <Bookmarks bookmarks={bookmarks} onEdit={openBookmarkDialog} />
       </div>
 
       <div
         className="fixed inset-0 bg-black pointer-events-none"
-        style={{ opacity: darkOverlayOpacity }}
+        style={{ opacity: dialogDivOpen ? 0.5 : 0 }}
       ></div>
 
       <div className={"z-50 fixed inset-0 flex items-center justify-center"} style={{ display: dialogDivOpen ? 'flex' : 'none' }}>
         <div className="flex flex-col bg-white p-6 rounded-lg shadow-lg max-w-lg w-full mx-4">
           <div className="flex justify-between items-start">
             <h3 className="text-lg font-semibold">Edit Bookmark</h3>
-            <button onClick={() => toggleDialogDiv(currentBookmarkIndex)} className="text-gray-600 hover:text-gray-800">✕</button>
+            <button type="button" aria-label="Close" onClick={() => setDialogDivOpen(false)} className="text-gray-600 hover:text-gray-800">✕</button>
           </div>
-          <form onSubmit={(e) => { toggleDialogDiv(currentBookmarkIndex) }}>
-            <label className="block text-sm font-medium mt-4">URL</label>
+          <form onSubmit={handleBookmarkSubmit}>
+            <label htmlFor="bookmark-url" className="block text-sm font-medium mt-4">URL</label>
             <input
+              id="bookmark-url"
               type="text"
               className="border rounded-sm mt-2 w-full p-1"
               value={currentBookmarkIndexURL}
               onChange={(e) => setCurrentBookmarkIndexURL(e.target.value)}
             />
+            {bookmarkError && <p className="mt-1 text-sm text-red-600">{bookmarkError}</p>}
             <button type="submit" className="mt-4 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">
               Save
             </button>
@@ -124,20 +104,19 @@ function Home({ color1, setColor1, color2, setColor2, color3, setColor3, degrees
         </div>
       </div>
       
-      <button style={{
-        maxwidth: `${Math.max(window.innerWidth * 0.09, 30)}px`,
-        height: `${Math.max(window.innerWidth * 0.04, 30)}px`,
+      <button type="button" onClick={toggleCustomizationPanel} style={{
+        height: 'max(4vw, 30px)',
       }} className='group absolute cursor-pointer flex-row justify-between gap-2 bottom-0 right-0 m-2 bg-transparent rounded-md flex items-center p-1'>
         <div style={{
           fontSize: `clamp(14px, 2vw, 20px)`,
-        }}className='bg-trasparent z-0 font-semibold text-white origin-right translate-x-5 scale-0 group-hover:translate-x-0 group-hover:scale-100 transition-all duration-300'>Customise</div>
+        }}className='bg-transparent z-0 font-semibold text-white origin-right translate-x-5 scale-0 group-hover:translate-x-0 group-hover:scale-100 transition-all duration-300'>Customise</div>
         <img style={{
-          width: `${Math.max(window.innerWidth * 0.03, 30)}px`,
-          height: `${Math.max(window.innerWidth * 0.03, 30)}px`,
-        }} src={editButtonImg} onClick={toggleCustomizationPanel} className='z-5 group-hover:scale-110 transition-all'></img>
+          width: 'max(3vw, 30px)',
+          height: 'max(3vw, 30px)',
+        }} src={editButtonImg} alt="" className='z-5 group-hover:scale-110 transition-all'></img>
       </button>
 
-      <div style={{ right: currentCustomizationPanelPosition, top: "7vh", height:"93vh", transition: 'right 0.3s ease-in-out' }} className='select-none fixed w-70 z-40 bg-gray-900 border-l border-gray-700 shadow-lg'>
+      <div inert={!currentCustomizationPanelOpen} style={{ right: currentCustomizationPanelOpen ? '0px' : '-280px', top: "7vh", height:"93vh", transition: 'right 0.3s ease-in-out' }} className='select-none fixed w-70 z-40 bg-gray-900 border-l border-gray-700 shadow-lg'>
         <div className='p-4 flex flex-row justify-between items-center'>
           <h2 className='text-white font-semibold text-lg font-sans'>Customization</h2> <X className="text-white cursor-pointer hover:opacity-90 hover:shadow-white" onClick={toggleCustomizationPanel} /> 
         </div>
@@ -175,21 +154,21 @@ function Home({ color1, setColor1, color2, setColor2, color3, setColor3, degrees
       </div>
 
       <div className='absolute flex flex-row justify-between gap-2 left-0 bottom-0 rounded-tr-md p-2 text-white text-xs select-none font-custom'>
-        <a id="author1_link" href='https://github.com/raraselz' target='_black'>
+        <a id="author1_link" href='https://github.com/raraselz' target='_blank' rel='noreferrer'>
           <img src="https://avatars.githubusercontent.com/u/204874877?v=4" style={{
-            width: `${Math.max(window.innerWidth * 0.03, 30)}px`,
-            height: `${Math.max(window.innerWidth * 0.03, 30)}px`,
+            width: 'max(3vw, 30px)',
+            height: 'max(3vw, 30px)',
             borderRadius: '50%',
             marginRight: '4px'
-          }} className="hover:border-2" id="author1"></img>
+          }} className="hover:border-2" id="author1" alt="raraselz on GitHub"></img>
         </a>
-        <a id="author2_link" href="https://github.com/constantyn-silvian" target='_black'>
+        <a id="author2_link" href="https://github.com/CostiDimian" target='_blank' rel='noreferrer'>
           <img src="https://avatars.githubusercontent.com/u/205173445?v=4" style={{
-            width: `${Math.max(window.innerWidth * 0.03, 30)}px`,
-            height: `${Math.max(window.innerWidth * 0.03, 30)}px`,
+            width: 'max(3vw, 30px)',
+            height: 'max(3vw, 30px)',
             borderRadius: '50%',
             marginRight: '4px'
-          }} className="hover:border-2" id="author2"></img>
+          }} className="hover:border-2" id="author2" alt="CostiDimian on GitHub"></img>
         </a>
       </div>
 
